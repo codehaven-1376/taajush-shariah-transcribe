@@ -1,0 +1,36 @@
+name: transcribe-yt
+on:
+  workflow_dispatch:
+    inputs:
+      queue_file: {description: "queue file", default: "queue-jamiatul.json"}
+      shard_size: {description: "items per shard", default: "75"}
+      offset: {description: "queue offset", default: "0"}
+      label: {description: "artifact label", default: "jamiatul"}
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pip install -q faster-whisper numpy yt-dlp
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-large-v3-turbo
+      - name: transcribe shard
+        run: |
+          START=$(( ${{ inputs.offset }} + ${{ matrix.shard }} * ${{ inputs.shard_size }} ))
+          python worker_yt.py ${{ inputs.queue_file }} $START ${{ inputs.shard_size }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: whisper-${{ inputs.label }}-${{ inputs.offset }}-${{ matrix.shard }}
+          path: out/
+          retention-days: 30
