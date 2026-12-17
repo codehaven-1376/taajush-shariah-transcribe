@@ -1,0 +1,49 @@
+name: transcribe-audio
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: "JSON list of shard numbers, e.g. [0] or [1,2]"
+        default: "[0]"
+      release_tag:
+        description: "release tag holding audio-shard-<n>.zip assets"
+        default: "jamiatul-audio"
+      label:
+        description: "artifact label"
+        default: "jamiatul"
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pip install -q faster-whisper numpy
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-large-v3-turbo
+      - name: download audio shard from release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" -p "audio-shard-${{ matrix.shard }}.zip"
+          mkdir -p audio
+          unzip -q -o "audio-shard-${{ matrix.shard }}.zip" -d audio
+          ls audio | wc -l
+      - name: transcribe shard
+        run: |
+          START=$(( ${{ matrix.shard }} * 75 ))
+          python worker_audio.py queue-jamiatul.json $START 75 audio
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: whisper-${{ inputs.label }}-audio-${{ matrix.shard }}
+          path: out/
+          retention-days: 30
