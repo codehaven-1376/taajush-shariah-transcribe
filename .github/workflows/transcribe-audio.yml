@@ -7,10 +7,13 @@ on:
         default: "[0]"
       release_tag:
         description: "release tag holding audio-shard-<n>.zip assets"
-        default: "jamiatul-audio"
+        default: "sajid-misbahi-audio"
+      queue_file:
+        description: "queue json in repo root"
+        default: "queue-sajid.json"
       label:
         description: "artifact label"
-        default: "jamiatul"
+        default: "sajid"
 jobs:
   shard:
     runs-on: ubuntu-latest
@@ -40,7 +43,7 @@ jobs:
       - name: transcribe shard
         run: |
           START=$(( ${{ matrix.shard }} * 75 ))
-          python worker_audio.py queue-jamiatul.json $START 75 audio
+          python worker_audio.py ${{ inputs.queue_file }} $START 75 audio
       - uses: actions/upload-artifact@v4
         if: always()
         with:
